@@ -5,7 +5,6 @@
 
 import pandas as pd
 import numpy as np
-from holoviews.operation import collapse
 
 pd.pandas.set_option('display.max_columns', None)
 pd.pandas.set_option('display.width', 500)
@@ -13,6 +12,7 @@ pd.pandas.set_option('display.width', 500)
 filmler = pd.read_csv("datasetSmall/movies.csv")
 filmler.head()
 filmler.shape
+print(filmler.shape)
 
 puanlar = pd.read_csv("datasetSmall/ratings.csv")
 puanlar.head()
@@ -20,10 +20,9 @@ puanlar.shape
 puanlar["userId"].nunique()
 
 
-
-#************************#
+######################################
 #veri seti bilgilerini yazar
-######################################3333
+######################################
 egitim = puanlar[['userId', 'movieId', 'rating']]
 print('>> {} tane kullanicidan {} satir verisi vardir'.format(len(egitim.userId.unique()),len(puanlar)))
 print('>> toplam yapilan puanlama sayisi: ',egitim.shape[0],' dir')
@@ -31,61 +30,65 @@ print('>> sahip oldugumuz benzersiz kullanici sayisi:', len(egitim.userId.unique
 print('>> sahip oldugumuz benzersiz film sayisi:', len(egitim.movieId.unique()))
 print('>> maksimum oy degeri: %d'%egitim.rating.max())
 print('>> minumum oy degeri: %d' %egitim.rating.min())
-######################################333
 
-birlesikTablo = filmler.merge(puanlar, how="left", on="movieId")
-birlesikTablo.head()
-birlesikTablo.shape
 
+birlesik_tablo = filmler.merge(puanlar, how="left", on="movieId")
+birlesik_tablo.info()
+
+#############################################################################
 # Herbir film için toplam kaç kişinin oy kullanıldığını hesaplıyoruz.
 # kalabalığın bilgeliği kavramı üzerine en çok değerlenen filmleri alırız.
 # çünkü ne kadar çok yorum varsa değer o kadar genelleştirilebilir.
+#############################################################################
 
-degerlendirme_sayisi = pd.DataFrame(birlesikTablo["title"].value_counts())
-degerlendirme_sayisi.shape
+print(birlesik_tablo.columns)
+degerlendirme_sayisi = pd.DataFrame(birlesik_tablo["title"].value_counts())
+print(degerlendirme_sayisi.columns)
 
-yetersiz_degerlenmis = degerlendirme_sayisi[degerlendirme_sayisi["title"] <= 5]
+yetersiz_degerlenmis = degerlendirme_sayisi[degerlendirme_sayisi.iloc[:, 0] < 100].index
 yetersiz_degerlenmis.shape
-yeterli_degerlenmis = birlesikTablo[~birlesikTablo["title"].isin(yetersiz_degerlenmis)]
+yeterli_degerlenmis = birlesik_tablo[~birlesik_tablo["title"].isin(yetersiz_degerlenmis)]
 yeterli_degerlenmis.shape
 
-#biased için(bilgi amaçlı kısım)
-#####################################################################
-oylama_sayilari = pd.DataFrame(birlesikTablo.groupby('title')['rating'].mean())
-oylama_sayilari['toplam oylama'] = pd.DataFrame(birlesikTablo.groupby('title')['rating'].count())
-oylama_sayilari.rename(columns={'rating': 'oy ortalamasi'}, inplace=True)
+kullaniciFilmDf = yeterli_degerlenmis.pivot_table(index=["userId"], columns=["title"], values="rating")
+kullaniciFilmDf.head(10)
 
-oylama_sayilari.sort_values('toplam oylama', ascending=False).head(50)
 
-#100 den fazla oylanan filmleri inceleyelim
-oylama_sayilari_top = oylama_sayilari[oylama_sayilari['toplam oylama'] >= 100]
-oylama_sayilari_top = oylama_sayilari_top.sort_values('toplam oylama', ascending=False)
-pd.DataFrame(oylama_sayilari_top).count()
+#############################################################################
+#bias-1 için az popüler olanların incelemesi
+#############################################################################
 
-#100 den az oylanan filmleri inceleyelim
-oylama_sayilari_down = oylama_sayilari[oylama_sayilari['toplam oylama'] < 50]
-oylama_sayilari_down = oylama_sayilari_down.sort_values('toplam oylama', ascending=False)
-pd.DataFrame(oylama_sayilari_down).count()
-#######################################################################33
+# Yetersiz değerlendirilen filmleri bulma (100 veya daha az değerlendirme)v
+yetersiz_degerlenen_film_isimleri = degerlendirme_sayisi[degerlendirme_sayisi.iloc[:, 0] < 100].index
 
-#bias-1 için az popüler olanları inceleyelim
-yetersiz_degerlilerin_isimleri = degerlendirme_sayisi[degerlendirme_sayisi["title"] <= 5]
-yetersiz_degerlenenen_degerlerin_sayisi = degerlendirme_sayisi[degerlendirme_sayisi["title"] <= 5].value_counts()
-yetersiz_degerlenenen_degerlerin_sayisi.sum()
-#burada örneğin 5 puan verilen fakat değerlendirme genel sayısı az olduğu için yetersiz grubuna düşen 383 adet film var
+print("yetersiz degerlenen film sayisi: ", len(yetersiz_degerlenen_film_isimleri))
 
-populer_olmayan_onerilebilecekler = yetersiz_degerlilerin_isimleri[yetersiz_degerlilerin_isimleri["title"] == 5]
+# Yetersiz değerlendirilen filmlerin tüm kayıtlarını alma
+yetersiz_filmler = birlesik_tablo[birlesik_tablo["title"].isin(yetersiz_degerlenen_film_isimleri)]
+print(len(yetersiz_filmler))
 
-#yetersiz olanlardan bir df oluşturuyoruz.
-yeterli = degerlendirme_sayisi[degerlendirme_sayisi["title"] > 5]
-yetersiz = birlesikTablo[~birlesikTablo["title"].isin(yeterli)]
-kullaniciFildDf_WithYetersiz = yetersiz.pivot_table(index=["userId"], columns=["title"], values="rating")
-#####################################################################################333
+# Bu filmler arasından 5 puan alan değerlendirmeleri bulma
+bes_puan_alan_filmler = yetersiz_filmler[yetersiz_filmler["rating"] == 5]
 
-#bias-2 için popülerite katsayılarını bulalım.
-popularite_tablosu = pd.DataFrame(birlesikTablo["title"].value_counts())
-popularite_tablosu["popularite"] = pd.DataFrame(birlesikTablo["title"].value_counts())
-popularite_tablosu = popularite_tablosu.drop(columns='title')
+print("5 puan alan yetersiz değerlendirilen film sayısı: ", len(bes_puan_alan_filmler))
+
+# Film isimlerine göre 5 puan sayısını hesaplama
+bes_puan_sayilari = bes_puan_alan_filmler.groupby("title").size().sort_values(ascending=False)
+
+# Sonuçları gösterme
+print("yetersiz değerlendirilmiş filmler arasindan 5 puan alma sayilari :")
+print(bes_puan_sayilari)
+
+kullanici_film_df_yetersiz = yetersiz_filmler.pivot_table(index=["userId"], columns=["title"], values="rating")
+
+#####################################################################################
+#bias-2 için popülerite katsayılarının hesaplanması ve normalizasyon yapilmasi
+#####################################################################################
+popularite_tablosu = pd.DataFrame(birlesik_tablo["title"].value_counts())
+popularite_tablosu["popularite"] = pd.DataFrame(birlesik_tablo["title"].value_counts())
+popularite_tablosu = popularite_tablosu.drop(columns='count')
+
+print(popularite_tablosu.head(10))
 
 def normalize_populerlik(popularite_tablosu):
     min_deger = popularite_tablosu["popularite"].min()
@@ -96,38 +99,39 @@ def normalize_populerlik(popularite_tablosu):
     return popularite_tablosu
 
 normalized_popularite_tablosu = normalize_populerlik(popularite_tablosu)
-normalized_popularite_tablosu.reset_index(inplace=True)
-normalized_popularite_tablosu.rename(columns={'index': 'title'}, inplace=True)
+normalized_popularite_tablosu.reset_index()
+normalized_popularite_tablosu.rename(columns={'index': 'title'})
 normalized_popularite_tablosu = normalized_popularite_tablosu.merge(filmler, how="left", on="title")
 normalized_popularite_tablosu = pd.DataFrame(normalized_popularite_tablosu)
-normalized_popularite_tablosu.drop(columns='genres', inplace=True)
-#************************#
-#########################################################################################33
 
-kullaniciFilmDf = yeterli_degerlenmis.pivot_table(index=["userId"], columns=["title"], values="rating")
-kullaniciFilmDf.head()
+#########################################################################################
 
-# buraya kadarki tüm işlemleri fonksiyonlaştıralım
+# buraya kadarki tüm işlemleri fonksiyonlaştırması
 """
 def kullanici_film_df_olustur():
     import pandas as pd
-    filmler = pd.read_csv("C:/Users/Muhammet/PycharmProjects/HybridModel/datasetSmall/movies.csv")
-    puanlar = pd.read_csv("C:/Users/Muhammet/PycharmProjects/HybridModel/datasetSmall/ratings.csv")
-    birlesikTablo = filmler.merge(puanlar, how="left", on="movieId")
-    degerlendirme_sayisi = pd.DataFrame(birlesikTablo["title"].value_counts())
-    yetersiz_degerlenmis = degerlendirme_sayisi[degerlendirme_sayisi["title"] <= 5].index
-    yeterli_degerlenmis = birlesikTablo[~birlesikTablo["title"].isin(yetersiz_degerlenmis)]
-    popularite_tablosu = pd.DataFrame(birlesikTablo["title"].value_counts())
-    popularite_tablosu["popularite"] = pd.DataFrame(birlesikTablo["title"].value_counts())
-    popularite_tablosu = popularite_tablosu.drop(columns='title')
+    filmler = pd.read_csv("datasetSmall/movies.csv")
+    puanlar = pd.read_csv("datasetSmall/ratings.csv")
+
+    birlesik_tablo = filmler.merge(puanlar, how="left", on="movieId")
+
+    degerlendirme_sayisi = pd.DataFrame(birlesik_tablo["title"].value_counts())
+    yetersiz_degerlenmis = degerlendirme_sayisi[degerlendirme_sayisi.iloc[:, 0] < 100].index
+    yeterli_degerlenmis = birlesik_tablo[~birlesik_tablo["title"].isin(yetersiz_degerlenmis)]
+
+    popularite_tablosu = pd.DataFrame(birlesik_tablo["title"].value_counts())
+    popularite_tablosu["popularite"] = pd.DataFrame(birlesik_tablo["title"].value_counts())
+    popularite_tablosu = popularite_tablosu.drop(columns='count')
+
     normalized_popularite_tablosu = normalize_populerlik(popularite_tablosu)
-    normalized_popularite_tablosu.reset_index(inplace=True)
-    normalized_popularite_tablosu.rename(columns={'index': 'title'}, inplace=True)
+    normalized_popularite_tablosu = normalized_popularite_tablosu.reset_index()
+    normalized_popularite_tablosu = normalized_popularite_tablosu.rename(columns={'index': 'title'})
     normalized_popularite_tablosu = normalized_popularite_tablosu.merge(filmler, how="left", on="title")
     normalized_popularite_tablosu = pd.DataFrame(normalized_popularite_tablosu)
-    normalized_popularite_tablosu.drop(columns='genres', inplace=True)
+  
     kullaniciFilmDf = yeterli_degerlenmis.pivot_table(index=["userId"], columns=["title"], values="rating")
     return kullaniciFilmDf
+
 kullaniciFilmDf = kullanici_film_df_olustur()
 """
 #************************************************************************
@@ -136,81 +140,88 @@ kullaniciFilmDf = kullanici_film_df_olustur()
 rasgele_kullanici = 25
 
 rasgele_kullanici_df = kullaniciFilmDf[kullaniciFilmDf.index == rasgele_kullanici]
-rasgele_kullanici_df.head()
 rasgele_kullanici_df.shape
 
-izlenenFilmler = rasgele_kullanici_df.columns[rasgele_kullanici_df.notna().any()].to_list()
-len(izlenenFilmler)
-filmler.columns[filmler.notna().any()].to_list()
+izlenen_filmler = rasgele_kullanici_df.columns[rasgele_kullanici_df.notna().any()].to_list()
+
+print(f"rasgele_kullanicinin({rasgele_kullanici}) izledigi film sayisi: ", len(izlenen_filmler))
 
 #**********************************************************************************************
-#Aynı Filmleri İzleyen Diğer Kullanıcıların Verisine ve Id'lerini buluyoruz
+#Aynı Filmleri İzleyen Diğer Kullanıcıların Verisine ve Id'lerinin bulunması 
 #************************************************************************************************
 
-izlenenFilmler_df = kullaniciFilmDf[izlenenFilmler]
-izlenenFilmler_df.head()
-izlenenFilmler_df.shape
-izlenenFilmler_df.columns.value_counts().sum()
-# üsteki koda göre-> sutunlarda ki benzersiz film sayisi = rasgele kullanıcının izlediği film sayisi
+izlenen_filmler_df = kullaniciFilmDf[izlenen_filmler]
+print(izlenen_filmler_df.head(10))
+izlenen_filmler_df.shape
 
-kullanici_film_sayisi = izlenenFilmler_df.T.notnull().sum()
+#sutunlarda ki benzersiz film sayisi = rasgele kullanıcının izlediği film sayisi
+
+kullanici_film_sayisi = izlenen_filmler_df.T.notnull().sum()
 kullanici_film_sayisi = kullanici_film_sayisi.reset_index()
+
+#film_sayisi: Hedef kullanıcıyla ortak değerlendirdiği film sayısı.
 kullanici_film_sayisi.columns = ["userId", "film_sayisi"]
-kullanici_film_sayisi.head(5)
+print(kullanici_film_sayisi.head(10))
 kullanici_film_sayisi.shape
+
+#herhangi bir kullanıcının hedef kullanıcıyla değerlendirdiği maksimum ortak film sayısı
 max(kullanici_film_sayisi["film_sayisi"])
 
-yuzde = len(izlenenFilmler) * 80 / 100
+################################################################################################
+#Seçilen kullanıcının izlediği filmlerin en az %80'ini izleyen diğer kullanıcılarının bulunması
+################################################################################################
+
+yuzde = len(izlenen_filmler) * 80 / 100
 
 ortak_film_izleyenler = kullanici_film_sayisi[kullanici_film_sayisi["film_sayisi"] > yuzde]["userId"]
-len(ortak_film_izleyenler)
+print("ortak film izleyen kullanicilar: ", ortak_film_izleyenler.tolist())
 
 #*******************************************************************************
 # Öneri Yapılacak Kullanıcı ile En Benzer Kullanıcıların Belirlenmesi
 #*******************************************************************************
 
-guncelVeri = izlenenFilmler_df[izlenenFilmler_df.index.isin(ortak_film_izleyenler)]
-guncelVeri.head()
-guncelVeri.shape
+guncelVeri = izlenen_filmler_df[izlenen_filmler_df.index.isin(ortak_film_izleyenler)]
+print(guncelVeri.head(10))
 
-# Kullanıcıların birbirleri ile olan korelasyonlarının bulunacağı yeni bir korelasyonVerisi oluşturruldu
-korelasyonVerisi = guncelVeri.T.corr().unstack().sort_values()
-korelasyonVerisi = pd.DataFrame(korelasyonVerisi, columns=["korelasyon"])
-korelasyonVerisi.index.names = ['Kullanici_id_1', 'Kullanici_id_2']
-korelasyonVerisi = korelasyonVerisi.reset_index()
+# Kullanıcıların birbirleri ile olan korelasyonlarının bulunacağı yeni bir korelasyonVerisi oluşturma
+korelasyon_verisi = guncelVeri.T.corr().unstack().sort_values()
+korelasyon_verisi = pd.DataFrame(korelasyon_verisi, columns=["korelasyon"])
+korelasyon_verisi.index.names = ['Kullanici_id_1', 'Kullanici_id_2']
+korelasyon_verisi = korelasyon_verisi.reset_index()
 
 
-en_iyi_kullanicilar = korelasyonVerisi[(korelasyonVerisi["Kullanici_id_1"] == rasgele_kullanici) & (korelasyonVerisi["korelasyon"] >= 0.60)][
-    ["Kullanici_id_2", "korelasyon"]].reset_index(drop=True)
+en_iyi_kullanicilar = korelasyon_verisi[(korelasyon_verisi["Kullanici_id_1"] == rasgele_kullanici) & (korelasyon_verisi["korelasyon"] >= 0.60)][["Kullanici_id_2", "korelasyon"]].reset_index(drop=True)
 
 en_iyi_kullanicilar = en_iyi_kullanicilar.sort_values(by='korelasyon', ascending=False)
-en_iyi_kullanicilar.rename(columns={"Kullanici_id_2": "userId"}, inplace=True)
+en_iyi_kullanicilar = en_iyi_kullanicilar.rename(columns={"Kullanici_id_2": "userId"})
 
-en_iyi_kullanicilar.shape
 en_iyi_kullanicilar.head()
 
-puanlar = pd.read_csv("C:/Users/Muhammet/PycharmProjects/HybridModel/datasetSmall/ratings.csv")
-topnKullaniciPuan = en_iyi_kullanicilar.merge(puanlar[["userId", "movieId", "rating"]], how='inner')
+puanlar = pd.read_csv("datasetSmall/ratings.csv")
+topn_kullanici_puan = en_iyi_kullanicilar.merge(puanlar[["userId", "movieId", "rating"]], how='inner')
 
-topnKullaniciPuan = normalized_popularite_tablosu.merge(topnKullaniciPuan[["userId", "movieId", "korelasyon", "rating"]], how='inner')
+topn_kullanici_puan = normalized_popularite_tablosu.merge(topn_kullanici_puan[["userId", "movieId", "korelasyon", "rating"]], how='inner')
 ########################################################################################3333
 
-topnKullaniciPuan = topnKullaniciPuan[topnKullaniciPuan["userId"] != rasgele_kullanici]
-topnKullaniciPuan["userId"].unique()
-topnKullaniciPuan.head()
+# hedef kullanıcıyı kendi komşu kullanıcı listesinden çıkarma
+topn_kullanici_puan = topn_kullanici_puan[topn_kullanici_puan["userId"] != rasgele_kullanici]
+topn_kullanici_puan["userId"].unique()
+topn_kullanici_puan.head()
 
 #############################################
 # Ağırlıklı ortalama Score'un Hesabı
 #############################################
 
-topnKullaniciPuan['weighted_rating'] = topnKullaniciPuan['korelasyon'] * topnKullaniciPuan['rating']
-bias = 0.5
-topnKullaniciPuan['normalized_weighted_rating'] = ((topnKullaniciPuan['weighted_rating']) - ((topnKullaniciPuan['normalized_pop']) * bias))
+topn_kullanici_puan['weighted_rating'] = topn_kullanici_puan['korelasyon'] * topn_kullanici_puan['rating']
 
-topnKullaniciPuan.head()
+bias = 0.5
+
+topn_kullanici_puan['normalized_weighted_rating'] = ((topn_kullanici_puan['weighted_rating']) - ((topn_kullanici_puan['normalized_pop']) * bias))
+
+topn_kullanici_puan.head()
 
 #########################################################################################################################333
-tavsiyeEt = topnKullaniciPuan[topnKullaniciPuan["normalized_weighted_rating"] > 3].sort_values("korelasyon", ascending=False)
+tavsiyeEt = topn_kullanici_puan[topn_kullanici_puan["normalized_weighted_rating"] > 3].sort_values("korelasyon", ascending=False)
 #type(tavsiyeEt)
 
 def hata_k_o_k(tahminler):
@@ -225,15 +236,17 @@ a = hata_k_o_k(tavsiyeEt)
 print("hata oranı : ", a)
 ############################################################################################################################
 
-tavsiyeler = topnKullaniciPuan.groupby('movieId').agg({"normalized_weighted_rating": "mean"})
+tavsiyeler = topn_kullanici_puan.groupby('movieId').agg({"normalized_weighted_rating": "mean"})
 tavsiyeler = tavsiyeler.reset_index()
 tavsiyeler.head()
 
 tavsiyeler[tavsiyeler["normalized_weighted_rating"] > 3]
 tavsiyeEdilecekler = tavsiyeler[tavsiyeler["normalized_weighted_rating"] > 3].sort_values("normalized_weighted_rating", ascending=False)
 
-filmler = pd.read_csv("C:/Users/Muhammet/PycharmProjects/HybridModel/datasetSmall/movies.csv")
+filmler = pd.read_csv("datasetSmall/movies.csv")
 tavsiyeEdilecekler.merge(filmler[["movieId", "title"]])["title"][:5]
+
+print("tavsiye edilen filmler: ", tavsiyeEdilecekler.merge(filmler[["movieId", "title"]])["title"][:5])
 
 #############################################
 #Item-Based Recommendation
@@ -243,13 +256,105 @@ kullanici = 25
 filmler = pd.read_csv("datasetSmall/movies.csv")
 puanlar = pd.read_csv("datasetSmall/ratings.csv")
 
-#kullanıcının 5 puan verdiği filmlerden puanı en güncel olan film alınır.
-film_id = puanlar[(puanlar["userId"] == kullanici) & (puanlar["rating"] == 5.0)].sort_values(by="timestamp", ascending=False)["movieId"][0:1].values[0]
+# Kullanıcının 5 puan verdiği filmleri en güncelden eskiye sırala
+bes_puanli_filmler = puanlar[
+    (puanlar["userId"] == kullanici) &
+    (puanlar["rating"] == 5.0)
+].sort_values(by="timestamp", ascending=False)
 
-#kullanıcı tabanlı bölümde oluşturulan KullaniciFilmDf dataframe’ini seçilen film id’sine göre filtreleyiniz.
-filmler[filmler["movieId"] == film_id]["title"].values[0]
-film_df = kullaniciFilmDf[filmler[filmler["movieId"] == film_id]["title"].values[0]]
-film_df.shape
-# Filtrelenen dataframe’i kullanarak seçili filmle diğer filmlerin korelasyonunu bulunur
-item_based_öneriler = kullaniciFilmDf.corrwith(film_df).sort_values(ascending=False)
-item_based_öneriler[1:6]
+uygun_filmler = bes_puanli_filmler.merge(
+    filmler[["movieId", "title"]],
+    on="movieId",
+    how="inner"
+)
+
+uygun_filmler = uygun_filmler[
+    uygun_filmler["title"].isin(kullaniciFilmDf.columns)
+]
+
+if not uygun_filmler.empty:
+    film_id = uygun_filmler.iloc[0]["movieId"]
+    film_adi = uygun_filmler.iloc[0]["title"]
+
+else:
+    # 5 puanlı film bulunamazsa puanları yüksekten düşüğe kontrol et
+    for puan in sorted(puanlar["rating"].unique(), reverse=True):
+
+        aday_filmler = puanlar[
+            (puanlar["userId"] == kullanici) &
+            (puanlar["rating"] == puan)
+        ].sort_values(by="timestamp", ascending=False)
+
+        aday_filmler = aday_filmler.merge(
+            filmler[["movieId", "title"]],
+            on="movieId",
+            how="inner"
+        )
+
+        aday_filmler = aday_filmler[
+            aday_filmler["title"].isin(kullaniciFilmDf.columns)
+        ]
+
+        if not aday_filmler.empty:
+            film_id = aday_filmler.iloc[0]["movieId"]
+            film_adi = aday_filmler.iloc[0]["title"]
+            break
+
+# Film bulunduysa Item-Based önerilerini hesapla
+if "film_adi" in locals():
+    print("Seçilen film:", film_adi)
+
+    film_df = kullaniciFilmDf[film_adi]
+
+    item_based_öneriler = kullaniciFilmDf.apply(
+        lambda x: x.corr(film_df)
+    ).dropna().sort_values(ascending=False)
+
+    print(
+        item_based_öneriler
+        .drop(index=film_adi, errors="ignore")
+        .head(5)
+    )
+else:
+    print("Matriste kullanıcının puanladığı uygun film bulunamadı.")
+
+
+
+print("Modelin tavsiye ettiği filmler:")
+
+# User-Based önerileri
+user_based_liste = tavsiyeEdilecekler.merge(
+    filmler[["movieId", "title"]],
+    on="movieId",
+    how="left"
+)[["title"]].head(5)
+
+user_based_liste["Model"] = "User-Based"
+
+
+# Item-Based önerileri
+item_based_liste = (
+    item_based_öneriler
+    .dropna()
+    .drop(index=film_adi, errors="ignore")
+    .head(5)
+    .reset_index()
+)
+
+item_based_liste.columns = ["title", "Korelasyon"]
+item_based_liste.drop(columns="Korelasyon", inplace=True)
+item_based_liste["Model"] = "Item-Based"
+
+
+# İki listeyi birleştir
+sonuc = pd.concat(
+    [user_based_liste, item_based_liste],
+    ignore_index=True
+)
+
+sonuc.index = range(1, len(sonuc) + 1)
+
+print(sonuc[["title", "Model"]])
+
+
+
