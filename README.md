@@ -113,5 +113,3 @@ The project is being developed in stages, starting with individual collaborative
 **Muhammet Cömert**
 
 Computer Engineering
-
-GitHub: [Your GitHub Profile](https://github.com/)
