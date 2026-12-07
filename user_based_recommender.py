@@ -766,7 +766,7 @@ def user_based_modelini_calistir(
 
 
 #*********************************************************
-# 9. DOSYA DOĞRUDAN ÇALIŞTIRILIRSA
+# 9. Main
 #*********************************************************
 if __name__ == "__main__":
     user_based_liste, kullanici_rmse = user_based_modelini_calistir()
