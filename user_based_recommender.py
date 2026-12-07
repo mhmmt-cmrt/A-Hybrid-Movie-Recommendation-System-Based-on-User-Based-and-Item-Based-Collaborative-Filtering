@@ -192,546 +192,581 @@ def rmse_hesapla(gercek_degerler, tahmin_degerleri):
 
 
 #*********************************************************
-# 8. ANA AKIŞ
+# 8. ANA FONKSİYON
 #*********************************************************
-
-filmler, puanlar = veriyi_oku("dataset1m/movies.dat", "dataset1m/ratings.dat")
-
-train_puanlar, test_puanlar = kullanici_bazli_train_test_ayir(
-    puanlar,
+def user_based_modelini_calistir(
+    film_yolu="dataset1m/movies.dat",
+    puan_yolu="dataset1m/ratings.dat",
     train_orani=0.70,
-    seed=42
-)
+    seed=42,
+    rasgele_kullanici=25,
+    min_degerlendirme=100,
+    bias=0.4
+):
+    filmler, puanlar = veriyi_oku(film_yolu, puan_yolu)
 
-print("TOPLAM VERİ SAYISI:", len(puanlar))
-print("********************************************************")
-veri_ozeti_yazdir(train_puanlar, "TRAIN VERİSİ")
-veri_ozeti_yazdir(test_puanlar, "TEST VERİSİ")
+    train_puanlar, test_puanlar = kullanici_bazli_train_test_ayir(
+        puanlar,
+        train_orani=train_orani,
+        seed=seed
+    )
 
-#*********************************************************
-# 9. TRAIN VERİSİNİN MODEL İÇİN HAZIRLANMASI
-#*********************************************************
+    print("TOPLAM VERİ SAYISI:", len(puanlar))
+    print("********************************************************")
+    veri_ozeti_yazdir(train_puanlar, "TRAIN VERİSİ")
+    veri_ozeti_yazdir(test_puanlar, "TEST VERİSİ")
 
-egitim = train_puanlar[["userId", "movieId", "rating"]]
-print("EĞİTİM VERİSİ İÇİN: \n")
-print('\n>> {} tane kullanicidan {} satir verisi vardir'.format(
-    egitim["userId"].nunique(), len(egitim)))
+    #*********************************************************
+    # 9. TRAIN VERİSİNİN MODEL İÇİN HAZIRLANMASI
+    #*********************************************************
 
-print("Toplam yapılan puanlama sayısı:", egitim.shape[0])
-print("Benzersiz kullanıcı sayısı:", egitim["userId"].nunique())
-print("Benzersiz film sayısı:", egitim["movieId"].nunique())
-print("Maksimum oy değeri:", egitim["rating"].max())
-print("Minimum oy değeri:", egitim["rating"].min())
+    egitim = train_puanlar[["userId", "movieId", "rating"]]
+    print("EĞİTİM VERİSİ İÇİN: \n")
+    print('\n>> {} tane kullanicidan {} satir verisi vardir'.format(
+        egitim["userId"].nunique(), len(egitim)))
 
-# Filmler ile yalnızca TRAIN puanlarını birleştirme
-birlesik_tablo = filmler.merge(train_puanlar, how="left", on="movieId")
-birlesik_tablo.info()
+    print("Toplam yapılan puanlama sayısı:", egitim.shape[0])
+    print("Benzersiz kullanıcı sayısı:", egitim["userId"].nunique())
+    print("Benzersiz film sayısı:", egitim["movieId"].nunique())
+    print("Maksimum oy değeri:", egitim["rating"].max())
+    print("Minimum oy değeri:", egitim["rating"].min())
 
-#*********************************************************
-# 10. FİLM DEĞERLENDİRME SAYILARININ HESAPLANMASI
-#*********************************************************
+    # Filmler ile yalnızca TRAIN puanlarını birleştirme
+    birlesik_tablo = filmler.merge(train_puanlar, how="left", on="movieId")
+    birlesik_tablo.info()
 
-filmlerin_degerlendirme_sayilari = (train_puanlar.groupby("movieId").size().reset_index(name="count"))
-filmlerin_degerlendirme_sayilari = filmlerin_degerlendirme_sayilari.merge(
-    filmler[["movieId", "title"]],on="movieId",how="left")
+    #*********************************************************
+    # 10. FİLM DEĞERLENDİRME SAYILARININ HESAPLANMASI
+    #*********************************************************
 
-print("\nEn çok değerlendirilen filmler:")
-print(filmlerin_degerlendirme_sayilari.sort_values("count", ascending=False).head(10))
+    filmlerin_degerlendirme_sayilari = (
+        train_puanlar.groupby("movieId").size().reset_index(name="count"))
+    
+    filmlerin_degerlendirme_sayilari = filmlerin_degerlendirme_sayilari.merge(
+        filmler[["movieId", "title"]], on="movieId", how="left")
 
-# 100'den az değerlendirme alan filmler
+    print("\nEn çok değerlendirilen filmler:")
+    print(filmlerin_degerlendirme_sayilari.sort_values("count", ascending=False).head(10))
 
-yetersiz_degerlendirilmis_filmler = filmlerin_degerlendirme_sayilari[
-    filmlerin_degerlendirme_sayilari["count"] < 100]["movieId"]
+    # 100'den az değerlendirme alan filmler
 
-# En az 100 değerlendirme alan filmler
+    yetersiz_degerlendirilmis_filmler = filmlerin_degerlendirme_sayilari[
+        filmlerin_degerlendirme_sayilari["count"] < min_degerlendirme]["movieId"]
 
-yeterli_degerlendirilmis_filmler = birlesik_tablo[
-    ~birlesik_tablo["movieId"].isin(yetersiz_degerlendirilmis_filmler)]
+    # En az 100 değerlendirme alan filmler
+    yeterli_degerlendirilmis_filmler = birlesik_tablo[
+        ~birlesik_tablo["movieId"].isin(yetersiz_degerlendirilmis_filmler)]
 
-print("\nYetersiz değerlendirilen kayıt sayısı:",
-      len(birlesik_tablo[birlesik_tablo["movieId"].isin(yetersiz_degerlendirilmis_filmler)]))
+    print("\nYetersiz değerlendirilen kayıt sayısı:",
+          len(birlesik_tablo[birlesik_tablo["movieId"].isin(yetersiz_degerlendirilmis_filmler)]))
 
-print("Yeterli değerlendirilen kayıt sayısı:",
-      len(yeterli_degerlendirilmis_filmler))
+    print("Yeterli değerlendirilen kayıt sayısı:",
+          len(yeterli_degerlendirilmis_filmler))
 
-#*********************************************************
-# 11. KULLANICI-FİLM MATRİSİ
-#*********************************************************
+    #*********************************************************
+    # 11. KULLANICI-FİLM MATRİSİ
+    #*********************************************************
 
-kullanici_film_matrisi = yeterli_degerlendirilmis_filmler.pivot_table(
-    index="userId",columns="title",values="rating")
+    kullanici_film_matrisi = yeterli_degerlendirilmis_filmler.pivot_table(
+        index="userId", columns="title", values="rating"
+    )
 
-print("\nKullanıcı-film matrisi:")
-print(kullanici_film_matrisi.sample())
-print(kullanici_film_matrisi.columns[kullanici_film_matrisi.notna().any()])
-print(kullanici_film_matrisi.shape)
+    print("\nKullanıcı-film matrisi:")
+    print(kullanici_film_matrisi.sample())
+    print(kullanici_film_matrisi.columns[kullanici_film_matrisi.notna().any()])
+    print(kullanici_film_matrisi.shape)
 
-#*********************************************************
-# 12. AZ POPÜLER FİLMLERİN İNCELENMESİ
-#*********************************************************
+    #*********************************************************
+    # 12. AZ POPÜLER FİLMLERİN İNCELENMESİ
+    #*********************************************************
 
-az_populer_filmler = birlesik_tablo[
-    birlesik_tablo["movieId"].isin(yetersiz_degerlendirilmis_filmler)]
+    az_populer_filmler = birlesik_tablo[
+        birlesik_tablo["movieId"].isin(yetersiz_degerlendirilmis_filmler)]
 
-print("\nAz popüler film kayıt sayısı:", len(az_populer_filmler))
+    print("\nAz popüler film kayıt sayısı:", len(az_populer_filmler))
 
-bes_puan_alan_filmler = az_populer_filmler[
-    az_populer_filmler["rating"] == 5]
+    bes_puan_alan_filmler = az_populer_filmler[
+        az_populer_filmler["rating"] == 5]
 
-print("5 puan alan az popüler film kayıt sayısı:", len(bes_puan_alan_filmler))
+    print("5 puan alan az popüler film kayıt sayısı:", len(bes_puan_alan_filmler))
 
-bes_puan_alan_film_sayilari = (
-    bes_puan_alan_filmler.groupby("title")
-    .size()
-    .sort_values(ascending=False)
-    .reset_index(name="bes_puan_alma_sayisi"))
+    bes_puan_alan_film_sayilari = (
+        bes_puan_alan_filmler.groupby("title")
+        .size()
+        .sort_values(ascending=False)
+        .reset_index(name="bes_puan_alma_sayisi"))
 
-print(bes_puan_alan_film_sayilari)
+    print(bes_puan_alan_film_sayilari)
 
-kullanici_film_df_yetersiz = az_populer_filmler.pivot_table(
-    index="userId",
-    columns="title",
-    values="rating")
+    kullanici_film_df_yetersiz = az_populer_filmler.pivot_table(
+        index="userId",
+        columns="title",
+        values="rating")
 
-#*********************************************************
-# 13. POPÜLERLİK KATSAYILARI
-#*********************************************************
+    #*********************************************************
+    # 13. POPÜLERLİK KATSAYILARI
+    #*********************************************************
 
-popularite_tablosu = (
-    train_puanlar.groupby("movieId").size().reset_index(name="popularite")
-)
+    popularite_tablosu = (
+        train_puanlar.groupby("movieId").size().reset_index(name="popularite"))
 
-popularite_tablosu = popularite_tablosu.merge(
-    filmler[["movieId", "title"]],
-    on="movieId",how="left").sort_values("popularite", ascending=False)
+    popularite_tablosu = popularite_tablosu.merge(
+        filmler[["movieId", "title"]],
+        on="movieId", how="left").sort_values("popularite", ascending=False)
 
-print(popularite_tablosu.head(10))
-popularite_tablosu.info()
+    print(popularite_tablosu.head(10))
+    popularite_tablosu.info()
 
-normalize_popularite_tablosu = normalize_populerlik(popularite_tablosu)
-normalize_popularite_tablosu = normalize_popularite_tablosu.reset_index(drop=True)
+    normalize_popularite_tablosu = normalize_populerlik(popularite_tablosu)
+    normalize_popularite_tablosu = normalize_popularite_tablosu.reset_index(drop=True)
 
-print("\nPopülerlik tablosu:")
-print(normalize_popularite_tablosu.head(10))
+    print("\nPopülerlik tablosu:")
+    print(normalize_popularite_tablosu.head(10))
 
-#*********************************************************
-# 14. TAVSİYE YAPILACAK KULLANICININ BELİRLENMESİ
-#*********************************************************
+    #*********************************************************
+    # 14. TAVSİYE YAPILACAK KULLANICININ BELİRLENMESİ
+    #*********************************************************
 
-rasgele_kullanici = 25
+    if rasgele_kullanici not in kullanici_film_matrisi.index:
+        raise ValueError("Hedef kullanıcı Train verisinde yeterli değerlendirmeye sahip değil.")
 
-if rasgele_kullanici not in kullanici_film_matrisi.index:
-    raise ValueError("Hedef kullanıcı Train verisinde yeterli değerlendirmeye sahip değil.")
+    rasgele_kullanici_film_matrisi = kullanici_film_matrisi.loc[[rasgele_kullanici]]
 
-rasgele_kullanici_film_matrisi = kullanici_film_matrisi.loc[[rasgele_kullanici]]
+    izlenen_filmler = (
+        rasgele_kullanici_film_matrisi.columns[
+            rasgele_kullanici_film_matrisi.notna().any()].to_list())
 
-izlenen_filmler = (
-    rasgele_kullanici_film_matrisi.columns[rasgele_kullanici_film_matrisi.notna().any()].to_list())
+    print("Rasgele kullanıcının izlediği film sayısı:", len(izlenen_filmler))
 
-print("Rasgele kullanıcının izlediği film sayısı:", len(izlenen_filmler))
+    #*********************************************************
+    # 15. ORTAK FİLM İZLEYEN KULLANICILARIN BULUNMASI
+    #*********************************************************
 
-#*********************************************************
-# 15. ORTAK FİLM İZLEYEN KULLANICILARIN BULUNMASI
-#*********************************************************
+    izlenen_filmler_df = kullanici_film_matrisi[izlenen_filmler]
 
-izlenen_filmler_df = kullanici_film_matrisi[izlenen_filmler]
+    # sutunlarda ki benzersiz film sayisi = rasgele kullanıcının izlediği film sayisi
 
-# sutunlarda ki benzersiz film sayisi = rasgele kullanıcının izlediği film sayisi
+    kullanici_film_sayisi = izlenen_filmler_df.T.notnull().sum().reset_index()
+    kullanici_film_sayisi.columns = ["userId", "film_sayisi"]
 
-kullanici_film_sayisi = izlenen_filmler_df.T.notnull().sum().reset_index()
-kullanici_film_sayisi.columns = ["userId", "film_sayisi"]
+    print("\nOrtak film sayıları:")
+    print("Rasgele kullanıcının izlediği film sayısı:", len(izlenen_filmler))
 
-print("\nOrtak film sayıları:")
-print("Rasgele kullanıcının izlediği film sayısı:", len(izlenen_filmler))
+    #herhangi bir kullanıcının hedef kullanıcıyla değerlendirdiği maksimum ortak film sayısı
 
-#herhangi bir kullanıcının hedef kullanıcıyla değerlendirdiği maksimum ortak film sayısı
+    max_ortak_film_sayilari = kullanici_film_sayisi[
+        kullanici_film_sayisi["userId"] != rasgele_kullanici].sort_values("film_sayisi", ascending=False)
 
-max_ortak_film_sayilari = kullanici_film_sayisi[
-    kullanici_film_sayisi["userId"] != rasgele_kullanici].sort_values("film_sayisi", ascending=False)
+    print("Rasgele kullanıcıyla en fazla ortak izlenen film sayısı:",
+          max(max_ortak_film_sayilari["film_sayisi"]))
 
-print("Rasgele kullanıcıyla en fazla ortak izlenen film sayısı:",
-      max(max_ortak_film_sayilari["film_sayisi"]))
+    #*********************************************************
+    # 16. EN AZ %80 ORTAK FİLM İZLEYEN KULLANICILAR
+    #*********************************************************
+    # Hedef kullanıcının kendisi hariç diğer kullanıcıların ortak film sayıları
+    # benzerlik hesabında kndisinin hariç tutmak için rasgele_kullanici'yi filtreliyoruz
 
-#*********************************************************
-# 16. EN AZ %80 ORTAK FİLM İZLEYEN KULLANICILAR
-#*********************************************************
-# Hedef kullanıcının kendisi hariç diğer kullanıcıların ortak film sayıları
-# benzerlik hesabında kndisinin hariç tutmak için rasgele_kullanici'yi filtreliyoruz
+    diger_kullanici_sayilari = kullanici_film_sayisi[
+        kullanici_film_sayisi["userId"] != rasgele_kullanici].copy()
 
-diger_kullanici_sayilari = kullanici_film_sayisi[
-    kullanici_film_sayisi["userId"] != rasgele_kullanici].copy()
+    izlenen_sayisi = len(izlenen_filmler)
 
-izlenen_sayisi = len(izlenen_filmler)
+    # %80 eşiği (örneğin 10 filmde 8, 84 filmde 67)
+    ortak_film_izleyen_kullanicilar, gereken_ortak_film_sayisi, ayarlanan_yuzde, secim_yontemi = ortak_kullanici_secimi_yap(
+        diger_kullanici_sayilari, izlenen_sayisi
+    )
 
-# %80 eşiği (örneğin 10 filmde 8, 84 filmde 67)
-ortak_film_izleyen_kullanicilar, gereken_ortak_film_sayisi, ayarlanan_yuzde, secim_yontemi = ortak_kullanici_secimi_yap(
-    diger_kullanici_sayilari,izlenen_sayisi)
+    print("\n===================================")
+    print("Eğitim İçin benzerlik Orani Seçimi:\n")
+    print("===================================")
+    print("Seçim yöntemi:", secim_yontemi)
+    print("Gerekli minimum ortak film sayısı:", gereken_ortak_film_sayisi)
+    print("Ayarlanan benzerlik yüzdesi:", f"%{ayarlanan_yuzde}")
+    print("Ortak kullanıcı sayısı:", len(ortak_film_izleyen_kullanicilar))
 
-print("\n===================================")
-print("Eğitim İçin benzerlik Orani Seçimi:\n")
-print("===================================")
-print("Seçim yöntemi:", secim_yontemi)
-print("Gerekli minimum ortak film sayısı:", gereken_ortak_film_sayisi)
-print("Ayarlanan benzerlik yüzdesi:", f"%{ayarlanan_yuzde}")
-print("Ortak kullanıcı sayısı:", len(ortak_film_izleyen_kullanicilar))
+    #*********************************************************
+    # 17. KORELASYON HESABI
+    #*********************************************************
 
-#*********************************************************
-# 17. KORELASYON HESABI
-#*********************************************************
+    # Aday kullanıcıların sırasını koruyarak rasgele_kullanici'yı listeye ekliyoruz
+    # Çünkü korelasyon hesabında rasgele_kullanici ile diğer kullanıcıların korelasyonları hesaplanacak
+    # benzerlik oranı hesabında listeden çıkarılmıştı
 
-# Aday kullanıcıların sırasını koruyarak rasgele_kullanici'yı listeye ekliyoruz
-# Çünkü korelasyon hesabında rasgele_kullanici ile diğer kullanıcıların korelasyonları hesaplanacak
-# benzerlik oranı hesabında listeden çıkarılmıştı
+    aday_ve_hedef_id = list(ortak_film_izleyen_kullanicilar)
+    print(f"Aday ve Hedef Kullanıcı Sayısı: {len(aday_ve_hedef_id)}")
 
-aday_ve_hedef_id = list(ortak_film_izleyen_kullanicilar)
-print(f"Aday ve Hedef Kullanıcı Sayısı: {len(aday_ve_hedef_id)}")
+    if rasgele_kullanici not in aday_ve_hedef_id:
+        aday_ve_hedef_id.insert(0, rasgele_kullanici)
 
-if rasgele_kullanici not in aday_ve_hedef_id:
-    aday_ve_hedef_id.insert(0, rasgele_kullanici)
+    print(f"Aday ve Hedef Kullanıcı Sayısı: {len(aday_ve_hedef_id)}")
 
-print(f"Aday ve Hedef Kullanıcı Sayısı: {len(aday_ve_hedef_id)}")
+    ortak_film_izleyen_kullanicilar_df = izlenen_filmler_df[
+        izlenen_filmler_df.index.isin(aday_ve_hedef_id)
+    ]
 
-ortak_film_izleyen_kullanicilar_df = izlenen_filmler_df[
-    izlenen_filmler_df.index.isin(aday_ve_hedef_id)]
+    print("Ortak film izleyen kullanıcılar:")
+    print(ortak_film_izleyen_kullanicilar_df.head(10))
 
-print("Ortak film izleyen kullanıcılar:")
-print(ortak_film_izleyen_kullanicilar_df.head(10))
+    korelasyon_matrisi = ortak_film_izleyen_kullanicilar_df.T.corr().unstack().sort_values()
+    korelasyon_verisi = pd.DataFrame(korelasyon_matrisi, columns=["korelasyon"])
+    korelasyon_verisi.index.names = ['Kullanici_id_1', 'Kullanici_id_2']
+    korelasyon_verisi = korelasyon_verisi.reset_index()
+    korelasyon_verisi.columns = ["Kullanici_id_1", "Kullanici_id_2", "korelasyon"]
 
-korelasyon_matrisi = ortak_film_izleyen_kullanicilar_df.T.corr().unstack().sort_values()
-korelasyon_verisi = pd.DataFrame(korelasyon_matrisi, columns=["korelasyon"])
-korelasyon_verisi.index.names = ['Kullanici_id_1', 'Kullanici_id_2']
-korelasyon_verisi = korelasyon_verisi.reset_index()
-korelasyon_verisi.columns = ["Kullanici_id_1", "Kullanici_id_2", "korelasyon"]
+    print("Rasgele Kullanıcının benzer kullanıcılar ile korelasyonları:")
+    print(korelasyon_verisi[korelasyon_verisi["Kullanici_id_1"] == rasgele_kullanici])
 
-print("Rasgele Kullanıcının benzer kullanıcılar ile korelasyonları:")
-print(korelasyon_verisi[korelasyon_verisi["Kullanici_id_1"] == rasgele_kullanici])
+    max_korelasyon = (
+        korelasyon_verisi[
+            (korelasyon_verisi["Kullanici_id_1"] == rasgele_kullanici) &
+            (korelasyon_verisi["Kullanici_id_2"] != rasgele_kullanici)
+        ]["korelasyon"].max()).round(3)
 
-max_korelasyon = (
-    korelasyon_verisi[
+    print("\nRasgele kullanıcının en yüksek korelasyon değeri:", max_korelasyon)
+
+    #*********************************************************
+    # 18. BENZER KULLANICILARIN SEÇİLMESİ
+    #*********************************************************
+    # Hedef kullanıcının diğer kullanıcılarla olan korelasyon satırları
+    hedef_korelasyonlar = korelasyon_verisi[
         (korelasyon_verisi["Kullanici_id_1"] == rasgele_kullanici) &
-        (korelasyon_verisi["Kullanici_id_2"] != rasgele_kullanici)
-    ]["korelasyon"].max()).round(3)
+        (korelasyon_verisi["Kullanici_id_2"] != rasgele_kullanici)].copy()
 
-print("\nRasgele kullanıcının en yüksek korelasyon değeri:", max_korelasyon)
-
-#*********************************************************
-# 18. BENZER KULLANICILARIN SEÇİLMESİ
-#*********************************************************
-# Hedef kullanıcının diğer kullanıcılarla olan korelasyon satırları
-hedef_korelasyonlar = korelasyon_verisi[
-    (korelasyon_verisi["Kullanici_id_1"] == rasgele_kullanici) &
-    (korelasyon_verisi["Kullanici_id_2"] != rasgele_kullanici)].copy()
-
-benzer_kullanicilar, secilen_esik = benzer_kullanici_sec(
-    hedef_korelasyonlar,
-    hedef_kullanici_adi=f"Kullanıcı {rasgele_kullanici}")
-
-#*********************************************************
-# 19. BENZER KULLANICILARIN TRAIN PUANLAMALARI
-#*********************************************************
-
-benzer_kullanicilarin_puanlamalari = benzer_kullanicilar.merge(
-    train_puanlar[["userId", "movieId", "rating"]],on="userId",how="inner")
-
-benzer_kullanicilarin_puanlamalari = normalize_popularite_tablosu[
-    ["movieId", "normalized_pop"]
-].merge(
-    benzer_kullanicilarin_puanlamalari[
-        ["userId", "movieId", "korelasyon", "rating"]],on="movieId",how="inner")
-
-print("\nBenzer kullanıcıların puanlamaları:")
-print(benzer_kullanicilarin_puanlamalari.head(10))
-
-#*********************************************************
-# 20. AĞIRLIKLI ORTALAMA SCORE
-#*********************************************************
-
-bias = 0.4
-
-benzer_kullanicilarin_puanlamalari["weighted_rating"] = (
-    benzer_kullanicilarin_puanlamalari["korelasyon"] *
-    benzer_kullanicilarin_puanlamalari["rating"]
-)
-
-#*********************************************************
-# 21. HER FİLM İÇİN AĞIRLIKLI ORTALAMA
-#*********************************************************
-
-tavsiyeler = benzer_kullanicilarin_puanlamalari.groupby("movieId").agg(
-    weighted_sum=("weighted_rating", "sum"),
-    similarity_sum=("korelasyon", lambda x: x.abs().sum()),
-    normalized_pop=("normalized_pop", "mean")
-)
-
-tavsiyeler["predicted_rating"] = (
-    tavsiyeler["weighted_sum"] / tavsiyeler["similarity_sum"]
-)
-
-tavsiyeler["normalized_weighted_rating"] = (
-    tavsiyeler["predicted_rating"] -
-    tavsiyeler["normalized_pop"] * bias
-)
-
-#Popülerlik cezası uygulandıktan sonra tahmin puanın 0.5'in altına düşebilir.
-tavsiyeler["normalized_weighted_rating"] = tavsiyeler[
-    "normalized_weighted_rating"].clip(0.5, 5.0)
-
-tavsiyeler = tavsiyeler.reset_index()
-
-print("\nTahmin sonuçları:")
-print(tavsiyeler.head(10))
-
-#*********************************************************
-# 22. ÖNERİLECEK FİLMLER
-#*********************************************************
-
-tavsiye_edilecek_filmler = tavsiyeler[
-    tavsiyeler["normalized_weighted_rating"] > 3.5
-].sort_values("normalized_weighted_rating", ascending=False)
-
-#*********************************************************
-# 23. FİLM İSİMLERİNİN ALINMASI
-#*********************************************************
-
-user_based_liste = tavsiye_edilecek_filmler.merge(
-    filmler[["movieId", "title", "genres"]],on="movieId",how="left"
-)[["title", "movieId", "genres", "normalized_weighted_rating"]]
-
-#kullanıcının zaten izlediği filmleri tavsiye listesinden çıkarıyoruz
-
-user_based_liste = user_based_liste[
-    ~user_based_liste["title"].isin(izlenen_filmler)].head(5)
-
-print("\nUser-based önerilen filmler:\n")
-print(user_based_liste)
-
-#*********************************************************
-# 24.  SADECE HEDEF KULLANICI İÇİN TEST MODELİNİN HAZIRLANMASI
-#*********************************************************
-# Sadece TRAIN verisinden kullanıcı-film matrisi oluşturuyoruz.
-
-train_kullanici_film_matrisi = train_puanlar.pivot_table(
-    index="userId",
-    columns="movieId",
-    values="rating")
-
-# Eğitim tarafındaki mantığa benzer şekilde
-# en az 100 değerlendirme alan filmleri tutuyoruz.
-train_film_sayilari = train_puanlar.groupby("movieId").size()
-yeterli_degerlendirilmis_film_idleri = train_film_sayilari[train_film_sayilari >= 100].index
-train_kullanici_film_matrisi = train_kullanici_film_matrisi[yeterli_degerlendirilmis_film_idleri]
-
-# Popülerlik değerlerini yalnızca TRAIN verisinden hesaplıyoruz.
-
-popularite_tablosu_eval = train_puanlar.groupby("movieId").size().reset_index(name="popularite")
-normalize_popularite_tablosu_eval = normalize_populerlik(popularite_tablosu_eval)
-
-#*********************************************************
-# 25. SADECE RASTGELE KULLANICI İÇİN TEST VERİSİNİN ALINMASI
-#*********************************************************
-
-hedef_kullanici = rasgele_kullanici
-
-hedef_test_puanlari = test_puanlar[test_puanlar["userId"] == hedef_kullanici].copy()
-
-print("\n===================================")
-print(" HEDEF KULLANICI TEST DEĞERLENDİRME ")
-print("===================================")
-print("Hedef kullanıcı:", hedef_kullanici)
-print("Hedef kullanıcının Testdeki kayıt sayısı:", len(hedef_test_puanlari))
-
-if hedef_test_puanlari.empty:
-    raise ValueError(f"Kullanıcı {hedef_kullanici} için test verisi bulunamadı.")
-
-if hedef_kullanici not in train_kullanici_film_matrisi.index:
-    raise ValueError(f"Kullanıcı {hedef_kullanici} train matrisinde bulunamadı.")
-
-#*********************************************************
-# 26. HEDEF KULLANICININ TRAIN PROFİLİNİN ALINMASI
-#*********************************************************
-
-hedef_profil = train_kullanici_film_matrisi.loc[hedef_kullanici]
-train_hedefin_puanladigi_filmler = hedef_profil[hedef_profil.notna()].index
-
-izlenen_film_sayisi = len(train_hedefin_puanladigi_filmler)
-
-print("Hedef kullanıcının TRAIN'de puanladığı yeterli film sayısı:", izlenen_film_sayisi)
-
-if izlenen_film_sayisi == 0:
-    raise ValueError(
-        f"Kullanıcı {hedef_kullanici} için train tarafında yeterli film bulunamadı."
+    benzer_kullanicilar, secilen_esik = benzer_kullanici_sec(
+        hedef_korelasyonlar,
+        hedef_kullanici_adi=f"Kullanıcı {rasgele_kullanici}"
     )
 
-#*********************************************************
-# 27. ORTAK FİLM İZLEYEN KULLANICILARIN BULUNMASI
-#*********************************************************
+    #*********************************************************
+    # 19. BENZER KULLANICILARIN TRAIN PUANLAMALARI
+    #*********************************************************
 
-ortak_film_sayilari = train_kullanici_film_matrisi.loc[
-    :, train_hedefin_puanladigi_filmler].notna().sum(axis=1)
-
-# Hedef kullanıcı hariç diğer kullanıcıların ortak film sayıları
-
-diger_kullanici_sayilari = ortak_film_sayilari.drop(index=hedef_kullanici,errors="ignore").copy()
-
-diger_kullanici_sayilari_df = diger_kullanici_sayilari.reset_index()
-diger_kullanici_sayilari_df.columns = ["userId", "film_sayisi"]
-
-izlenen_sayisi = izlenen_film_sayisi
-
-ortak_film_izleyen_kullanicilar, gereken_ortak_film_sayisi, ayarlanan_yuzde, secim_yontemi = ortak_kullanici_secimi_yap(
-    diger_kullanici_sayilari_df,izlenen_sayisi)
-
-print("\n===================================")
-print("Test İçin benzerlik Oranı Seçimi:")
-print("===================================")
-print("Seçim yöntemi:", secim_yontemi)
-print("Gerekli minimum ortak film sayısı:", gereken_ortak_film_sayisi)
-print("Ayarlanan benzerlik yüzdesi:", f"%{ayarlanan_yuzde}")
-print("Ortak kullanıcı sayısı:", len(ortak_film_izleyen_kullanicilar))
-
-#*********************************************************
-# 28. TESTTE KORELASYON HESABI
-#*********************************************************
-
-# Korelasyon sadece hedef kullanıcı + aday kullanıcılar arasında,
-# hedef kullanıcının train'de puanladığı filmler üzerinde hesaplanır.
-
-aday_kullanici_idleri = [hedef_kullanici] + list(ortak_film_izleyen_kullanicilar)
-
-ortak_film_df = train_kullanici_film_matrisi.loc[
-    train_kullanici_film_matrisi.index.isin(aday_kullanici_idleri),train_hedefin_puanladigi_filmler]
-
-korelasyon_matrisi = ortak_film_df.T.corr()
-
-if hedef_kullanici not in korelasyon_matrisi.index:
-    raise ValueError(f"Kullanıcı {hedef_kullanici} için korelasyon hesaplanamadı.")
-
-hedef_korelasyonlar_eval = korelasyon_matrisi.loc[hedef_kullanici].drop(
-    labels=[hedef_kullanici],
-    errors="ignore").dropna()
-
-print("Korelasyon hesaplanan aday sayısı:", len(hedef_korelasyonlar_eval))
-
-if hedef_korelasyonlar_eval.empty:
-    raise ValueError(f"Kullanıcı {hedef_kullanici} için korelasyon değeri üretilemedi.")
-
-#*********************************************************
-# 29. TESTTE BENZER KULLANICILARIN SEÇİLMESİ
-#*********************************************************
-
-hedef_korelasyonlar_eval_df = hedef_korelasyonlar_eval.reset_index()
-hedef_korelasyonlar_eval_df.columns = ["Kullanici_id_2", "korelasyon"]
-
-benzer_kullanicilar_eval, secilen_esik = benzer_kullanici_sec(
-    hedef_korelasyonlar_eval_df,
-    hedef_kullanici_adi=f"Kullanıcı {hedef_kullanici}")
-
-#*********************************************************
-# 30. HEDEF KULLANICININ TEST FİLMLERİ İÇİN TAHMİN ÜRETİLMESİ
-#*********************************************************
-
-hedef_test_filmleri = hedef_test_puanlari["movieId"].unique()
-
-# Benzer kullanıcıların bu filmlere TRAIN'de verdikleri puanları alıyoruz
-
-komsu_puanlari = benzer_kullanicilar_eval.merge(
-    train_puanlar[train_puanlar["movieId"].isin(hedef_test_filmleri)][
-        ["userId", "movieId", "rating"]],on="userId",how="inner")
-
-print("\nKomşuların hedef test filmlerine verdiği train puan sayısı:", len(komsu_puanlari))
-
-if komsu_puanlari.empty:
-    raise ValueError(
-        f"Kullanıcı {hedef_kullanici} için test filmlerine yönelik komşu puanı bulunamadı."
+    benzer_kullanicilarin_puanlamalari = benzer_kullanicilar.merge(
+        train_puanlar[["userId", "movieId", "rating"]],
+        on="userId",
+        how="inner"
     )
 
-#*********************************************************
-# 31. TESTTE AĞIRLIKLI ORTALAMA SCORE HESABI
-#*********************************************************
+    benzer_kullanicilarin_puanlamalari = normalize_popularite_tablosu[
+        ["movieId", "normalized_pop"]
+    ].merge(
+        benzer_kullanicilarin_puanlamalari[
+            ["userId", "movieId", "korelasyon", "rating"]],on="movieId",how="inner")
 
-komsu_puanlari["weighted_rating"] = (
-    komsu_puanlari["korelasyon"] * komsu_puanlari["rating"]
-)
+    print("\nBenzer kullanıcıların puanlamaları:")
+    print(benzer_kullanicilarin_puanlamalari.head(10))
 
-#*********************************************************
-# 32. TESTTE HER FİLM İÇİN AĞIRLIKLI ORTALAMA HESABI
-#*********************************************************
+    #*********************************************************
+    # 20. AĞIRLIKLI ORTALAMA SCORE
+    #*********************************************************
 
-film_tahminleri = komsu_puanlari.groupby("movieId").agg(
-    weighted_sum=("weighted_rating", "sum"),
-    similarity_sum=("korelasyon", lambda x: x.abs().sum())
-).reset_index()
-
-film_tahminleri["predicted_rating"] = (
-    film_tahminleri["weighted_sum"] / film_tahminleri["similarity_sum"]
-)
-
-# TRAIN'den gelen popülerlik bilgisi ekleniyor
-
-film_tahminleri = film_tahminleri.merge(
-    normalize_popularite_tablosu_eval[["movieId", "normalized_pop"]],on="movieId",how="left")
-
-film_tahminleri = film_tahminleri.dropna(subset=["normalized_pop"])
-
-if film_tahminleri.empty:
-    raise ValueError(
-        f"Kullanıcı {hedef_kullanici} için popülerlik sonrası kullanılabilir tahmin kalmadı."
+    benzer_kullanicilarin_puanlamalari["weighted_rating"] = (
+        benzer_kullanicilarin_puanlamalari["korelasyon"] *
+        benzer_kullanicilarin_puanlamalari["rating"]
     )
 
-#*********************************************************
-# 33. GERÇEK TEST PUANLARI İLE EŞLEŞTİRME
-#*********************************************************
+    #*********************************************************
+    # 21. HER FİLM İÇİN AĞIRLIKLI ORTALAMA
+    #*********************************************************
 
-gercek_puanlar = hedef_test_puanlari[["userId", "movieId", "rating"]].rename(
-    columns={"rating": "actual_rating"}
-)
-
-hedef_test_tahminleri = gercek_puanlar.merge(
-    film_tahminleri[["movieId", "predicted_rating", "normalized_pop"]],
-    on="movieId",
-    how="inner"
-)
-
-if hedef_test_tahminleri.empty:
-    raise ValueError(
-        f"Kullanıcı {hedef_kullanici} için gerçek test puanları ile tahminler eşleşmedi."
+    tavsiyeler = benzer_kullanicilarin_puanlamalari.groupby("movieId").agg(
+        weighted_sum=("weighted_rating", "sum"),
+        similarity_sum=("korelasyon", lambda x: x.abs().sum()),
+        normalized_pop=("normalized_pop", "mean")
     )
 
-#*********************************************************
-# 34. BIAS UYGULAMASI
-#*********************************************************
+    tavsiyeler["predicted_rating"] = (
+        tavsiyeler["weighted_sum"] / tavsiyeler["similarity_sum"]
+    )
 
-hedef_test_tahminleri["predicted_rating"] = (
-    hedef_test_tahminleri["predicted_rating"] -
-    hedef_test_tahminleri["normalized_pop"] * bias
-)
+    tavsiyeler["normalized_weighted_rating"] = (
+        tavsiyeler["predicted_rating"] -
+        tavsiyeler["normalized_pop"] * bias
+    )
 
-hedef_test_tahminleri["predicted_rating"] = np.clip(
-    hedef_test_tahminleri["predicted_rating"],0.5,5.0)
+    #Popülerlik cezası uygulandıktan sonra tahmin puanın 0.5'in altına düşebilir.
+
+    tavsiyeler["normalized_weighted_rating"] = tavsiyeler[
+        "normalized_weighted_rating"].clip(0.5, 5.0)
+
+    tavsiyeler = tavsiyeler.reset_index()
+
+    print("\nTahmin sonuçları:")
+    print(tavsiyeler.head(10))
+
+    #*********************************************************
+    # 22. ÖNERİLECEK FİLMLER
+    #*********************************************************
+
+    tavsiye_edilecek_filmler = tavsiyeler[
+        tavsiyeler["normalized_weighted_rating"] > 3.5
+    ].sort_values("normalized_weighted_rating", ascending=False)
+
+    #*********************************************************
+    # 23. FİLM İSİMLERİNİN ALINMASI
+    #*********************************************************
+
+    user_based_liste = tavsiye_edilecek_filmler.merge(
+        filmler[["movieId", "title", "genres"]],
+        on="movieId",
+        how="left"
+    )[["title", "movieId", "genres", "normalized_weighted_rating"]]
+
+    #kullanıcının zaten izlediği filmleri tavsiye listesinden çıkarıyoruz
+
+    user_based_liste = user_based_liste[
+        ~user_based_liste["title"].isin(izlenen_filmler)].head(5)
+
+    print("\nUser-based önerilen filmler:\n")
+    print(user_based_liste)
+
+    #*********************************************************
+    # 24. SADECE HEDEF KULLANICI İÇİN TEST MODELİNİN HAZIRLANMASI
+    #*********************************************************
+
+    # Sadece TRAIN verisinden kullanıcı-film matrisi oluşturuyoruz.
+    train_kullanici_film_matrisi = train_puanlar.pivot_table(
+        index="userId",
+        columns="movieId",
+        values="rating"
+    )
+
+    # Eğitim tarafındaki mantığa benzer şekilde
+    # en az 100 değerlendirme alan filmleri tutuyoruz.
+    train_film_sayilari = train_puanlar.groupby("movieId").size()
+    yeterli_degerlendirilmis_film_idleri = train_film_sayilari[
+        train_film_sayilari >= min_degerlendirme].index
+    train_kullanici_film_matrisi = train_kullanici_film_matrisi[yeterli_degerlendirilmis_film_idleri]
+
+    # Popülerlik değerlerini yalnızca TRAIN verisinden hesaplıyoruz.
+
+    popularite_tablosu_eval = train_puanlar.groupby("movieId").size().reset_index(name="popularite")
+    normalize_popularite_tablosu_eval = normalize_populerlik(popularite_tablosu_eval)
+
+    #*********************************************************
+    # 25. SADECE RASTGELE KULLANICI İÇİN TEST VERİSİNİN ALINMASI
+    #*********************************************************
+
+    hedef_kullanici = rasgele_kullanici
+
+    hedef_test_puanlari = test_puanlar[test_puanlar["userId"] == hedef_kullanici].copy()
+
+    print("\n===================================")
+    print(" HEDEF KULLANICI TEST DEĞERLENDİRME ")
+    print("===================================")
+    print("Hedef kullanıcı:", hedef_kullanici)
+    print("Hedef kullanıcının Testdeki kayıt sayısı:", len(hedef_test_puanlari))
+
+    if hedef_test_puanlari.empty:
+        raise ValueError(f"Kullanıcı {hedef_kullanici} için test verisi bulunamadı.")
+
+    if hedef_kullanici not in train_kullanici_film_matrisi.index:
+        raise ValueError(f"Kullanıcı {hedef_kullanici} train matrisinde bulunamadı.")
+
+    #*********************************************************
+    # 26. HEDEF KULLANICININ TRAIN PROFİLİNİN ALINMASI
+    #*********************************************************
+
+    hedef_profil = train_kullanici_film_matrisi.loc[hedef_kullanici]
+    train_hedefin_puanladigi_filmler = hedef_profil[hedef_profil.notna()].index
+
+    izlenen_film_sayisi = len(train_hedefin_puanladigi_filmler)
+
+    print("Hedef kullanıcının TRAIN'de puanladığı yeterli film sayısı:", izlenen_film_sayisi)
+
+    if izlenen_film_sayisi == 0:
+        raise ValueError(
+            f"Kullanıcı {hedef_kullanici} için train tarafında yeterli film bulunamadı."
+        )
+
+    #*********************************************************
+    # 27. ORTAK FİLM İZLEYEN KULLANICILARIN BULUNMASI
+    #*********************************************************
+
+    ortak_film_sayilari = train_kullanici_film_matrisi.loc[
+        :, train_hedefin_puanladigi_filmler].notna().sum(axis=1)
+
+    # Hedef kullanıcı hariç diğer kullanıcıların ortak film sayıları
+    diger_kullanici_sayilari = ortak_film_sayilari.drop(
+        index=hedef_kullanici,errors="ignore").copy()
+
+    diger_kullanici_sayilari_df = diger_kullanici_sayilari.reset_index()
+    diger_kullanici_sayilari_df.columns = ["userId", "film_sayisi"]
+
+    izlenen_sayisi = izlenen_film_sayisi
+
+    ortak_film_izleyen_kullanicilar, gereken_ortak_film_sayisi, ayarlanan_yuzde, secim_yontemi = ortak_kullanici_secimi_yap(
+        diger_kullanici_sayilari_df, izlenen_sayisi
+    )
+
+    print("\n===================================")
+    print("Test İçin benzerlik Oranı Seçimi:")
+    print("===================================")
+    print("Seçim yöntemi:", secim_yontemi)
+    print("Gerekli minimum ortak film sayısı:", gereken_ortak_film_sayisi)
+    print("Ayarlanan benzerlik yüzdesi:", f"%{ayarlanan_yuzde}")
+    print("Ortak kullanıcı sayısı:", len(ortak_film_izleyen_kullanicilar))
+
+    #*********************************************************
+    # 28. TESTTE KORELASYON HESABI
+    #*********************************************************
+
+    # Korelasyon sadece hedef kullanıcı + aday kullanıcılar arasında,
+    # hedef kullanıcının train'de puanladığı filmler üzerinde hesaplanır.
+  
+    aday_kullanici_idleri = [hedef_kullanici] + list(ortak_film_izleyen_kullanicilar)
+
+    ortak_film_df = train_kullanici_film_matrisi.loc[
+        train_kullanici_film_matrisi.index.isin(aday_kullanici_idleri),
+        train_hedefin_puanladigi_filmler
+    ]
+
+    korelasyon_matrisi = ortak_film_df.T.corr()
+
+    if hedef_kullanici not in korelasyon_matrisi.index:
+        raise ValueError(f"Kullanıcı {hedef_kullanici} için korelasyon hesaplanamadı.")
+
+    hedef_korelasyonlar_eval = korelasyon_matrisi.loc[hedef_kullanici].drop(
+        labels=[hedef_kullanici],
+        errors="ignore"
+    ).dropna()
+
+    print("Korelasyon hesaplanan aday sayısı:", len(hedef_korelasyonlar_eval))
+
+    if hedef_korelasyonlar_eval.empty:
+        raise ValueError(f"Kullanıcı {hedef_kullanici} için korelasyon değeri üretilemedi.")
+
+    #*********************************************************
+    # 29. TESTTE BENZER KULLANICILARIN SEÇİLMESİ
+    #*********************************************************
+
+    hedef_korelasyonlar_eval_df = hedef_korelasyonlar_eval.reset_index()
+    hedef_korelasyonlar_eval_df.columns = ["Kullanici_id_2", "korelasyon"]
+
+    benzer_kullanicilar_eval, secilen_esik = benzer_kullanici_sec(
+        hedef_korelasyonlar_eval_df,
+        hedef_kullanici_adi=f"Kullanıcı {hedef_kullanici}"
+    )
+
+    #*********************************************************
+    # 30. HEDEF KULLANICININ TEST FİLMLERİ İÇİN TAHMİN ÜRETİLMESİ
+    #*********************************************************
+
+    hedef_test_filmleri = hedef_test_puanlari["movieId"].unique()
+
+    # Benzer kullanıcıların bu filmlere TRAIN'de verdikleri puanları alıyoruz
+
+    komsu_puanlari = benzer_kullanicilar_eval.merge(
+        train_puanlar[train_puanlar["movieId"].isin(hedef_test_filmleri)][
+            ["userId", "movieId", "rating"]],on="userId",how="inner")
+
+    print("\nKomşuların hedef test filmlerine verdiği train puan sayısı:", len(komsu_puanlari))
+
+    if komsu_puanlari.empty:
+        raise ValueError(
+            f"Kullanıcı {hedef_kullanici} için test filmlerine yönelik komşu puanı bulunamadı."
+        )
+
+    #*********************************************************
+    # 31. TESTTE AĞIRLIKLI ORTALAMA SCORE HESABI
+    #*********************************************************
+
+    komsu_puanlari["weighted_rating"] = (
+        komsu_puanlari["korelasyon"] * komsu_puanlari["rating"]
+    )
+
+    #*********************************************************
+    # 32. TESTTE HER FİLM İÇİN AĞIRLIKLI ORTALAMA HESABI
+    #*********************************************************
+
+    film_tahminleri = komsu_puanlari.groupby("movieId").agg(
+        weighted_sum=("weighted_rating", "sum"),
+        similarity_sum=("korelasyon", lambda x: x.abs().sum())
+    ).reset_index()
+
+    film_tahminleri["predicted_rating"] = (
+        film_tahminleri["weighted_sum"] / film_tahminleri["similarity_sum"]
+    )
+
+    # TRAIN'den gelen popülerlik bilgisi ekleniyor
+
+    film_tahminleri = film_tahminleri.merge(
+        normalize_popularite_tablosu_eval[["movieId", "normalized_pop"]],
+        on="movieId",
+        how="left"
+    )
+
+    film_tahminleri = film_tahminleri.dropna(subset=["normalized_pop"])
+
+    if film_tahminleri.empty:
+        raise ValueError(
+            f"Kullanıcı {hedef_kullanici} için popülerlik sonrası kullanılabilir tahmin kalmadı."
+        )
+
+    #*********************************************************
+    # 33. GERÇEK TEST PUANLARI İLE EŞLEŞTİRME
+    #*********************************************************
+
+    gercek_puanlar = hedef_test_puanlari[["userId", "movieId", "rating"]].rename(
+        columns={"rating": "actual_rating"}
+    )
+
+    hedef_test_tahminleri = gercek_puanlar.merge(
+        film_tahminleri[["movieId", "predicted_rating", "normalized_pop"]],
+        on="movieId",
+        how="inner"
+    )
+
+    if hedef_test_tahminleri.empty:
+        raise ValueError(
+            f"Kullanıcı {hedef_kullanici} için gerçek test puanları ile tahminler eşleşmedi."
+        )
+
+    #*********************************************************
+    # 34. BIAS UYGULAMASI
+    #*********************************************************
+
+    hedef_test_tahminleri["predicted_rating"] = (
+        hedef_test_tahminleri["predicted_rating"] -
+        hedef_test_tahminleri["normalized_pop"] * bias
+    )
+
+    hedef_test_tahminleri["predicted_rating"] = np.clip(
+        hedef_test_tahminleri["predicted_rating"], 0.5, 5.0
+    )
+
+    #*********************************************************
+    # 35. RMSE HESABI
+    #*********************************************************
+
+    kullanici_rmse = rmse_hesapla(
+        hedef_test_tahminleri["actual_rating"].to_numpy(),
+        hedef_test_tahminleri["predicted_rating"].to_numpy()
+    )
+
+    #*********************************************************
+    # 36. SONUÇLAR
+    #*********************************************************
+
+    print("\n===================================")
+    print("   KULLANICI BAZLI TEST SONUCU")
+    print("===================================")
+    print("Hedef kullanıcı:", hedef_kullanici)
+    print("Kullanılan bias:", bias)
+    print("Kullanıcıya ait test kayıt sayısı:", len(hedef_test_puanlari))
+    print("Tahmin yapılabilen test kayıt sayısı:", len(hedef_test_tahminleri))
+    print("Tahmin kapsamı (%):",round(len(hedef_test_tahminleri) / len(hedef_test_puanlari) * 100, 2)if len(hedef_test_puanlari) > 0 else 0)
+    print("User-based RMSE:", kullanici_rmse)
+    print("\nİlk tahminler:")
+    print(hedef_test_tahminleri[["userId", "movieId", "actual_rating", "predicted_rating"]].head(10))
+    print("User-based önerilen filmler:")
+    print(user_based_liste)
+
+    return user_based_liste, kullanici_rmse
+
 
 #*********************************************************
-# 35. RMSE HESABI
+# 9. DOSYA DOĞRUDAN ÇALIŞTIRILIRSA
 #*********************************************************
-
-kullanici_rmse = rmse_hesapla(
-    hedef_test_tahminleri["actual_rating"].to_numpy(),
-    hedef_test_tahminleri["predicted_rating"].to_numpy()
-)
-
-#*********************************************************
-# 36. SONUÇLAR
-#*********************************************************
-
-print("\n===================================")
-print("   KULLANICI BAZLI TEST SONUCU")
-print("===================================")
-print("Hedef kullanıcı:", hedef_kullanici)
-print("Kullanılan bias:", bias)
-print("Kullanıcıya ait test kayıt sayısı:", len(hedef_test_puanlari))
-print("Tahmin yapılabilen test kayıt sayısı:", len(hedef_test_tahminleri))
-print("Tahmin kapsamı (%):",round(len(hedef_test_tahminleri) / len(hedef_test_puanlari) * 100, 2)if len(hedef_test_puanlari) > 0 else 0)
-print("User-based RMSE:", kullanici_rmse)
-print("\nİlk tahminler:")
-print(hedef_test_tahminleri[["userId", "movieId", "actual_rating", "predicted_rating"]].head(10))
-print("User-based önerilen filmler:")
-print(user_based_liste)
+if __name__ == "__main__":
+    user_based_liste, kullanici_rmse = user_based_modelini_calistir()
